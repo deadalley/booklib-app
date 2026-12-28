@@ -1,26 +1,45 @@
 import fs from 'node:fs/promises'
 
-const RENAME_RETRIES = 5
+const RETRIES = 5
 const RETRYABLE_CODES = new Set(['EPERM', 'EBUSY', 'EACCES'])
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-// Renames with a few retries: on Windows, antivirus and search indexers can
-// briefly lock the target file and make the rename fail with EPERM/EBUSY.
-export async function renameWithRetry(from: string, to: string) {
+// Tries again a few times: on Windows, antivirus and search indexers can
+// briefly lock a file and make operations on it fail with EPERM/EBUSY.
+async function retryWhileLocked<T>(operation: () => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
-      await fs.rename(from, to)
-      return
+      return await operation()
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code
-      if (attempt >= RENAME_RETRIES || !code || !RETRYABLE_CODES.has(code)) {
+      if (attempt >= RETRIES || !code || !RETRYABLE_CODES.has(code)) {
         throw error
       }
       await sleep(50 * 2 ** attempt)
     }
+  }
+}
+
+export function renameWithRetry(from: string, to: string): Promise<void> {
+  return retryWhileLocked(() => fs.rename(from, to))
+}
+
+export function readTextFile(filePath: string): Promise<string> {
+  return retryWhileLocked(() => fs.readFile(filePath, 'utf-8'))
+}
+
+// False only when the file isn't there. Not being able to tell is an error:
+// callers create a new file when there is none.
+export async function fileExists(filePath: string): Promise<boolean> {
+  try {
+    await retryWhileLocked(() => fs.access(filePath))
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw error
   }
 }
 

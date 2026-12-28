@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { atomicWriteFile } from './fs-utils'
+import { atomicWriteFile, fileExists, readTextFile } from './fs-utils'
 
 describe('atomicWriteFile', () => {
   let dir: string
@@ -64,5 +64,49 @@ describe('atomicWriteFile', () => {
     await atomicWriteFile(file, 'new')
 
     expect(await fs.readFile(file, 'utf-8')).toBe('new')
+  })
+})
+
+describe('reading', () => {
+  let dir: string
+  let file: string
+
+  const failure = (code: string) => Object.assign(new Error(code), { code })
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'booklib-fs-'))
+    file = path.join(dir, 'data.json')
+    await fs.writeFile(file, 'content')
+  })
+
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await fs.rm(dir, { recursive: true, force: true })
+  })
+
+  it('retries a read blocked by a transient lock', async () => {
+    const readFile = vi
+      .spyOn(fs, 'readFile')
+      .mockRejectedValueOnce(failure('EBUSY'))
+
+    expect(await readTextFile(file)).toBe('content')
+    expect(readFile).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects when a file cannot be read', async () => {
+    vi.spyOn(fs, 'readFile').mockRejectedValue(failure('EIO'))
+
+    await expect(readTextFile(file)).rejects.toThrow('EIO')
+  })
+
+  it('tells whether a file exists', async () => {
+    expect(await fileExists(file)).toBe(true)
+    expect(await fileExists(path.join(dir, 'missing.json'))).toBe(false)
+  })
+
+  it('rejects rather than reporting an inaccessible file as missing', async () => {
+    vi.spyOn(fs, 'access').mockRejectedValue(failure('EIO'))
+
+    await expect(fileExists(file)).rejects.toThrow('EIO')
   })
 })

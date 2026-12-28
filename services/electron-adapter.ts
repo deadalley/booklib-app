@@ -8,35 +8,22 @@ export class ElectronAdapter<T> implements Adapter<T> {
     this.filePath = filePath
   }
 
+  // Returns null only when there is no file yet. Any other problem must throw:
+  // the caller takes null for a new, empty library and would save that over
+  // the real one.
   async read(): Promise<T | null> {
+    if (typeof window === 'undefined' || !window.electronAPI) {
+      throw new Error('ElectronAPI not available')
+    }
+
+    const exists = await window.electronAPI.fileExists(this.filePath)
+    if (!exists) return null
+
+    const data = await window.electronAPI.readFile(this.filePath)
     try {
-      // Check if we're in an Electron environment
-      if (typeof window === 'undefined' || !window.electronAPI) {
-        throw new Error('ElectronAPI not available')
-      }
-
-      // Check if file exists
-      const exists = await window.electronAPI.fileExists(this.filePath)
-      if (!exists) {
-        return null
-      }
-
-      // Read file content
-      const data = await window.electronAPI.readFile(this.filePath)
       return JSON.parse(data) as T
-    } catch (error) {
-      if (error instanceof SyntaxError) {
-        throw new Error(`Invalid JSON in ${this.filePath}`)
-      }
-      // Re-throw ElectronAPI errors (they shouldn't be swallowed)
-      if (
-        error instanceof Error &&
-        error.message === 'ElectronAPI not available'
-      ) {
-        throw error
-      }
-      // If file doesn't exist or other non-critical errors, return null to indicate no data
-      return null
+    } catch {
+      throw new Error(`Invalid JSON in ${this.filePath}`)
     }
   }
 
