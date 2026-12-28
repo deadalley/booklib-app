@@ -9,6 +9,7 @@ The StorageService supports multiple storage backends: Electron file-based stora
 - Custom LowDB adapter that uses Electron's IPC to perform file operations
 - Provides async read/write operations for JSON data storage
 - Automatically handles directory creation and file management
+- Treats the library as new only when there is no file. If the file exists but can't be read, operations fail instead of starting empty and saving over it
 
 ### 2. CapacitorAdapter (`services/capacitor-adapter.ts`)
 
@@ -24,7 +25,7 @@ The StorageService supports multiple storage backends: Electron file-based stora
 
 ### 4. Electron IPC Handlers (`electron/main.ts`)
 
-- File operations: `file:read`, `file:write`, `file:exists`
+- File operations: `file:read`, `file:write`, `file:exists`. Reads are retried while another program, such as antivirus, briefly locks the file
 - `file:write` is atomic (`electron/fs-utils.ts`): it writes `<file>.tmp`, flushes it to disk and renames it over the target, so a crash mid-save leaves the previous file intact
 - Book covers: `cover:save`, `cover:delete`, `cover:rename` (see [Book Covers](#book-covers))
 - Directory operations: `dir:ensure`

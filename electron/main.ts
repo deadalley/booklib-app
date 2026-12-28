@@ -7,7 +7,7 @@ import { handleFileError } from '../utils/error-handling'
 import { logger } from '../utils/logger'
 import { COVER_PROTOCOL, CoverStore, downloadCoverImage } from './covers'
 import { EbookStore, type EbookFormat } from './ebooks'
-import { atomicWriteFile } from './fs-utils'
+import { atomicWriteFile, fileExists, readTextFile } from './fs-utils'
 
 const isDevelopment = process.env.NODE_ENV === 'development'
 
@@ -153,7 +153,7 @@ function initIpc() {
 
   ipcMain.handle('file:read', async (_, filePath: string) => {
     try {
-      return await fs.readFile(filePath, 'utf-8')
+      return await readTextFile(filePath)
     } catch (error) {
       logger.error({ error, filePath }, 'File read error')
       Sentry.captureException(error)
@@ -173,10 +173,11 @@ function initIpc() {
 
   ipcMain.handle('file:exists', async (_, filePath: string) => {
     try {
-      await fs.access(filePath)
-      return true
-    } catch {
-      return false
+      return await fileExists(filePath)
+    } catch (error) {
+      logger.error({ error, filePath }, 'File check error')
+      Sentry.captureException(error)
+      throw handleFileError('read', filePath, error)
     }
   })
 
