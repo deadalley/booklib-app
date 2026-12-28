@@ -14,7 +14,8 @@ The StorageService supports multiple storage backends: Electron file-based stora
 
 - LowDB adapter for the Android app, built on `@capacitor/filesystem`
 - Stores `booklib-data.json` in the app's private data directory (`Directory.Data`)
-- Saves are crash-safe: the data is written to `booklib-data.json.tmp` first, then to the file itself. If the file is missing or unreadable on start, the temp copy is used
+- Saves are crash-safe: the data is written to `booklib-data.json.tmp` first, then to the file itself. If the file is missing or half-written on start, the temp copy is used
+- Counts as a new library only when there is no file. If it can't be read, the app doesn't start empty and save over it
 
 ### 3. DatabaseClient (`services/database-client.ts`)
 
@@ -97,6 +98,10 @@ The service detects the environment in this order:
 3. **Browser**: Falls back to LocalStorage
 
 `getAppPlatform()` in `utils/platform.ts` does this detection for the rest of the app.
+
+## When the Library Can't Be Opened
+
+If `initialize()` fails at startup, `plugins/booklib.client.ts` keeps the reason in `useLibraryError()` and `app.vue` shows `library-unavailable.vue` instead of the app. "Try again" reloads the app.
 
 ## Schema Versioning
 

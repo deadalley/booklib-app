@@ -10,6 +10,9 @@ function loadFilesystem(): Promise<FilesystemModule> {
   return filesystemModule
 }
 
+// The plugin's error code for a file that doesn't exist
+const FILE_NOT_FOUND = 'OS-PLUG-FILE-0008'
+
 /**
  * LowDB adapter for the Android app (Capacitor). The database is a JSON file
  * in the app's private data directory, which survives app updates and is not
@@ -27,33 +30,47 @@ export class CapacitorAdapter<T> implements Adapter<T> {
     this.tempPath = `${filePath}.tmp`
   }
 
-  private async readJson(path: string): Promise<T | null> {
+  // Returns null only when the file doesn't exist
+  private async readText(path: string): Promise<string | null> {
     const { Filesystem, Directory, Encoding } = await loadFilesystem()
-    let raw: string
     try {
-      const result = await Filesystem.readFile({
+      const { data } = await Filesystem.readFile({
         path,
         directory: Directory.Data,
         encoding: Encoding.UTF8,
       })
-      raw = typeof result.data === 'string' ? result.data : ''
-    } catch {
-      // The plugin rejects when the file does not exist
-      return null
-    }
-    try {
-      return JSON.parse(raw) as T
-    } catch {
-      return null
+      return typeof data === 'string' ? data : ''
+    } catch (error) {
+      if ((error as { code?: string }).code === FILE_NOT_FOUND) return null
+      throw handleFileError('read', path, error)
     }
   }
 
+  // Returns null only when there is no database yet. Any other problem must
+  // throw: the caller takes null for a new, empty library and would save that
+  // over the real one.
   async read(): Promise<T | null> {
-    const data = await this.readJson(this.filePath)
-    if (data !== null) return data
-    // Missing or half-written main file: fall back to the copy from an
-    // interrupted save, if there is one.
-    return this.readJson(this.tempPath)
+    const text = await this.readText(this.filePath)
+    if (text !== null) {
+      try {
+        return JSON.parse(text) as T
+      } catch {
+        // Half-written: recover from the temp copy below
+      }
+    }
+
+    const tempText = await this.readText(this.tempPath)
+    if (tempText !== null) {
+      try {
+        return JSON.parse(tempText) as T
+      } catch {
+        // Not usable either
+      }
+    }
+
+    // A broken temp copy on its own is a first save that never finished
+    if (text === null) return null
+    throw new Error(`Invalid JSON in ${this.filePath}`)
   }
 
   async write(data: T): Promise<void> {
