@@ -111,4 +111,12 @@ describe('CapacitorAdapter', () => {
 
     await expect(adapter.read()).rejects.toThrow(/Invalid JSON/)
   })
+
+  it('copies a broken database as it is', async () => {
+    files.set('booklib-data.json', '{"books": [')
+
+    await new CapacitorAdapter<Data>('booklib-data.json').copyTo('copy.json')
+
+    expect(files.get('copy.json')).toBe('{"books": [')
+  })
 })

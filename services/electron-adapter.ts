@@ -65,4 +65,11 @@ export class ElectronAdapter<T> implements Adapter<T> {
       throw handleFileError('write', this.filePath, error)
     }
   }
+
+  /** Copies the file as it is, even if it isn't valid JSON */
+  async copyTo(path: string): Promise<void> {
+    if (!(await window.electronAPI.fileExists(this.filePath))) return
+    const text = await window.electronAPI.readFile(this.filePath)
+    await window.electronAPI.writeFile(path, text)
+  }
 }

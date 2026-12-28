@@ -125,17 +125,30 @@ class TrackingDatabaseClient implements DatabaseClient {
   }
 }
 
+const LOCAL_STORAGE_KEY = 'booklib-data'
+
+// The library's file, or null on the web, where it's in localStorage
+function createFileAdapter(dbPath: string) {
+  switch (getAppPlatform()) {
+    case 'electron':
+      return new ElectronAdapter<Database>(dbPath)
+    case 'android':
+      return new CapacitorAdapter<Database>(dbPath)
+    default:
+      return null
+  }
+}
+
 export async function createDatabaseClient(
   dbPath: string,
   defaultData: Database,
 ): Promise<DatabaseClient> {
-  const platform = getAppPlatform()
-  if (platform === 'electron' || platform === 'android') {
-    console.log(`Creating ${platform} database client with path:`, dbPath)
-    const adapter =
-      platform === 'electron'
-        ? new ElectronAdapter<Database>(dbPath)
-        : new CapacitorAdapter<Database>(dbPath)
+  const adapter = createFileAdapter(dbPath)
+  if (adapter) {
+    console.log(
+      `Creating ${getAppPlatform()} database client with path:`,
+      dbPath,
+    )
     const client = new FileDatabaseClient(adapter, defaultData)
     await client.read()
     return new TrackingDatabaseClient(client)
@@ -143,8 +156,31 @@ export async function createDatabaseClient(
   // Fallback to LocalStorage for browser environment
   else {
     console.log('Creating LocalStorageDatabaseClient with key:', dbPath)
-    const client = new LocalStorageDatabaseClient('booklib-data', defaultData)
+    const client = new LocalStorageDatabaseClient(
+      LOCAL_STORAGE_KEY,
+      defaultData,
+    )
     await client.read()
     return new TrackingDatabaseClient(client)
   }
+}
+
+/**
+ * Replaces a library that can't be opened, without reading it as one. A copy
+ * of what was there is kept next to it; if that fails, nothing is replaced.
+ */
+export async function replaceUnopenableDatabase(
+  dbPath: string,
+  data: Database,
+): Promise<void> {
+  const suffix = `.damaged-${new Date().toISOString().replace(/[:.]/g, '-')}`
+  const adapter = createFileAdapter(dbPath)
+  if (adapter) {
+    await adapter.copyTo(dbPath + suffix)
+    await adapter.write(data)
+    return
+  }
+  const text = localStorage.getItem(LOCAL_STORAGE_KEY)
+  if (text !== null) localStorage.setItem(LOCAL_STORAGE_KEY + suffix, text)
+  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(data))
 }

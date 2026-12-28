@@ -73,6 +73,19 @@ export class CapacitorAdapter<T> implements Adapter<T> {
     throw new Error(`Invalid JSON in ${this.filePath}`)
   }
 
+  /** Copies the file as it is, even if it isn't valid JSON */
+  async copyTo(path: string): Promise<void> {
+    const text = await this.readText(this.filePath)
+    if (text === null) return
+    const { Filesystem, Directory, Encoding } = await loadFilesystem()
+    await Filesystem.writeFile({
+      path,
+      data: text,
+      directory: Directory.Data,
+      encoding: Encoding.UTF8,
+    })
+  }
+
   async write(data: T): Promise<void> {
     const { Filesystem, Directory, Encoding } = await loadFilesystem()
     const json = JSON.stringify(data, null, 2)

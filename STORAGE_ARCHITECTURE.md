@@ -103,6 +103,8 @@ The service detects the environment in this order:
 
 If `initialize()` fails at startup, `plugins/booklib.client.ts` keeps the reason in `useLibraryError()` and `app.vue` shows `library-unavailable.vue` instead of the app. "Try again" reloads the app.
 
+"Restore a backup" goes through `recoverLibrary()`, which doesn't need the current library to open. It first checks that the library still can't be opened, then copies it to `booklib-data.json.damaged-<timestamp>` and writes the backup in its place. If the copy fails, nothing is replaced.
+
 ## Schema Versioning
 
 The database has a `version` field. On startup `runMigrations` (`utils/migrations.ts`) runs every migration newer than the stored version, then saves. Files saved before versioning have no `version` and run all migrations, which are idempotent. A file with a version newer than the app supports is refused instead of being rewritten. To change the data shape, append a migration to `MIGRATIONS`.

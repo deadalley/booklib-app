@@ -43,7 +43,7 @@
     <ul v-if="backups.length" class="backups" aria-label="Backups">
       <li v-for="backup in backups" :key="backup.name" class="backup">
         <div class="flex min-w-0 flex-col gap-0.5">
-          <p class="font-semibold">{{ formatDate(backup.createdAt) }}</p>
+          <p class="font-semibold">{{ formatBackupDate(backup.createdAt) }}</p>
           <p class="text-ink-muted text-xs">
             {{ BACKUP_REASONS[backup.reason] }} ·
             {{ pluralBooks(backup.books) }}
@@ -53,7 +53,7 @@
           <bl-icon-button
             variant="tertiary"
             size="sm"
-            :aria-label="`Download the backup from ${formatDate(backup.createdAt)}`"
+            :aria-label="`Download the backup from ${formatBackupDate(backup.createdAt)}`"
             @click="download(backup.name)"
           >
             <template #default="iconProps">
@@ -78,7 +78,7 @@
     >
       <template #title>Restore this backup?</template>
       <template v-if="restoring" #subtitle>
-        {{ formatDate(restoring.createdAt) }} ·
+        {{ formatBackupDate(restoring.createdAt) }} ·
         {{ pluralBooks(restoring.books) }}
       </template>
       <p class="text-ink-secondary">
@@ -93,8 +93,12 @@
 
 <script setup lang="ts">
 import { IconDeviceFloppy, IconDownload, IconHistory } from '@tabler/icons-vue'
-import dayjs from 'dayjs'
-import { BACKUP_REASONS, maxBackups, type BackupInfo } from '~/services/backups'
+import {
+  BACKUP_REASONS,
+  formatBackupDate,
+  maxBackups,
+  type BackupInfo,
+} from '~/services/backups'
 
 const emit = defineEmits<{ (e: 'restored'): void }>()
 
@@ -106,9 +110,6 @@ const restoring = ref<BackupInfo | null>(null)
 const message = ref<{ tone: 'secondary' | 'primary'; text: string } | null>(
   null,
 )
-
-const formatDate = (date: string) =>
-  dayjs(date).format('ddd D MMM YYYY · HH:mm')
 
 async function onBackUp() {
   busy.value = 'backup'
@@ -133,7 +134,7 @@ async function onRestore() {
     await restore(backup.name)
     message.value = {
       tone: 'secondary',
-      text: `Restored the backup from ${formatDate(backup.createdAt)}.`,
+      text: `Restored the backup from ${formatBackupDate(backup.createdAt)}.`,
     }
     emit('restored')
   } catch (error) {

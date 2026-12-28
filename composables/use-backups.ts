@@ -61,6 +61,11 @@ export function useBackups() {
     await refresh()
   }
 
+  /** Restores a backup when the library itself can't be opened */
+  async function recover(name: string) {
+    await service.recoverLibrary(await readBackup(await getStorage(), name))
+  }
+
   async function download(name: string) {
     const storage = await getStorage()
     downloadFile(name, await storage.read(name), 'application/json')
@@ -72,6 +77,7 @@ export function useBackups() {
     backUp,
     backUpIfDue,
     restore,
+    recover,
     download,
   }
 }

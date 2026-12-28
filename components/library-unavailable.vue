@@ -23,15 +23,64 @@
       >
         {{ reason }}
       </p>
-      <bl-button class="mt-2 justify-center" @click="tryAgain">
-        Try again
-      </bl-button>
+      <p v-if="restoreError" class="text-primary text-sm font-semibold">
+        {{ restoreError }}
+      </p>
+      <div
+        class="mt-2 flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row"
+      >
+        <bl-button
+          v-if="backups.length"
+          variant="secondary"
+          class="justify-center"
+          :loading="restoring"
+          @click="openBackups"
+        >
+          Restore a backup
+        </bl-button>
+        <bl-button
+          class="justify-center"
+          :disabled="restoring"
+          @click="tryAgain"
+        >
+          Try again
+        </bl-button>
+      </div>
     </div>
+
+    <bl-modal v-model="choosing" size="sm" @confirm="onRestore">
+      <template #title>Restore a backup</template>
+      <p class="text-ink-secondary">
+        Your library goes back to how it was then. BookLib keeps a copy of the
+        one that can’t be opened.
+      </p>
+      <div
+        class="mt-4 flex max-h-80 flex-col gap-2 overflow-y-auto p-0.5"
+        role="radiogroup"
+        aria-label="Backups"
+      >
+        <bl-option-card
+          v-for="backup in backups"
+          :key="backup.name"
+          size="sm"
+          indicator="radio"
+          role="radio"
+          :aria-checked="backup.name === chosen"
+          :selected="backup.name === chosen"
+          :title="formatBackupDate(backup.createdAt)"
+          :description="`${BACKUP_REASONS[backup.reason]} · ${pluralBooks(backup.books)}`"
+          @click="chosen = backup.name"
+        />
+      </div>
+      <template #cancel-label>Cancel</template>
+      <template #action-label>Restore</template>
+    </bl-modal>
   </main>
 </template>
 
 <script setup lang="ts">
 import { NuxtImg } from '#components'
+import { BACKUP_REASONS, formatBackupDate } from '~/services/backups'
 import { getAssetPath } from '~/utils/assets'
 
 /**
@@ -40,6 +89,36 @@ import { getAssetPath } from '~/utils/assets'
  */
 defineProps<{ reason: string }>()
 
+const { backups, refresh, recover } = useBackups()
+
+const choosing = ref(false)
+const chosen = ref<string | null>(null)
+const restoring = ref(false)
+const restoreError = ref<string | null>(null)
+
 // Starts over, so everything that runs at startup gets its library
 const tryAgain = () => window.location.reload()
+
+function openBackups() {
+  chosen.value = backups.value[0]?.name ?? null
+  choosing.value = true
+}
+
+async function onRestore() {
+  if (!chosen.value) return
+  restoring.value = true
+  restoreError.value = null
+  try {
+    await recover(chosen.value)
+    window.location.reload()
+  } catch (error) {
+    restoreError.value = `Couldn’t restore: ${error instanceof Error ? error.message : 'something went wrong'}.`
+    restoring.value = false
+  }
+}
+
+onMounted(() => {
+  // Without a list of backups, trying again is all there is
+  refresh().catch(() => {})
+})
 </script>
