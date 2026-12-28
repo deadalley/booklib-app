@@ -7,6 +7,8 @@ export default defineNuxtPlugin(async () => {
       await service.initialize()
     } catch (error) {
       console.error('Failed to initialize BookLib service:', error)
+      useLibraryError().value =
+        error instanceof Error ? error.message : String(error)
     }
   }
 })

@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import type { Database } from '~/types/api'
 import { getAppPlatform } from '~/utils/platform'
 import { isLibraryData } from './data-management'
@@ -30,6 +31,9 @@ export const BACKUP_REASONS: Record<BackupReason, string> = {
   'before-import': 'Before an import',
   'before-sync': 'Before the first sync',
 }
+
+export const formatBackupDate = (date: string) =>
+  dayjs(date).format('ddd D MMM YYYY · HH:mm')
 
 // One automatic backup a day
 export const AUTO_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000

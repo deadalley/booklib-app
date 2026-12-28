@@ -29,7 +29,10 @@ import {
   runMigrations,
 } from '../utils'
 import type { DatabaseClient } from './database-client'
-import { createDatabaseClient } from './database-client'
+import {
+  createDatabaseClient,
+  replaceUnopenableDatabase,
+} from './database-client'
 import { ebookFormatOf, getEbookFiles } from './ebooks'
 import { withProgressStatus } from '~/utils/book-progress'
 
@@ -1205,6 +1208,30 @@ export class BookLibDataManagementService {
     runMigrations(next)
     this.client.data = next
     await this.client.write()
+  }
+
+  /**
+   * Replaces a library that can't be opened with a backup, keeping a copy of
+   * it. Unlike `replaceLibrary`, records keep the times they were changed on:
+   * a sync folder may have newer versions, which should win.
+   */
+  async recoverLibrary(data: Database): Promise<void> {
+    // It may only have been locked for a moment
+    const opens = await this.initialize().then(
+      () => true,
+      () => false,
+    )
+    if (opens) {
+      throw new Error(
+        'your library can be opened again, so it wasn’t replaced. Choose “Try again”',
+      )
+    }
+    if (!isLibraryData(data)) throw new Error('This isn’t a BookLib library')
+
+    const next: Database = structuredClone(data)
+    runMigrations(next)
+    await replaceUnopenableDatabase(await this.getLibraryPath(), next)
+    await this.initialize()
   }
 
   /** Applies a library merged by sync, keeping its change times */
